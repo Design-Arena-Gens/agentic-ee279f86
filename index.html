@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WB?SHOP ? Affiliate Catalog</title>
+    <meta name="description" content="A fast Swiss?style shopping catalog that aggregates affiliate products." />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#000000" />
+    <!-- Pinterest Verification (replace content value with your verification token) -->
+    <meta name="p:domain_verify" content="PINTEREST_DOMAIN_VERIFY_TOKEN" />
+    <!-- Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Helvetica', 'Arial', 'sans-serif'] },
+            colors: {
+              accent: { DEFAULT: '#111827', hover: '#0b1220' },
+            },
+          },
+        },
+        corePlugins: { container: false },
+      };
+    </script>
+    <style>
+      /* Swiss-style nuances */
+      :root { --card-radius: 0; }
+      html, body { height: 100%; }
+      .masonry { column-gap: 2rem; }
+      .masonry > * { break-inside: avoid; margin-bottom: 2rem; }
+      .focus-ring:focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+      .img-cover { object-fit: cover; }
+      .elevate { box-shadow: 0 1px 0 rgba(0,0,0,0.08), 0 6px 24px rgba(0,0,0,0.08); }
+      .skeleton { background: linear-gradient(90deg, #eee 25%, #f6f6f6 37%, #eee 63%); background-size: 400% 100%; animation: shimmer 1.2s ease-in-out infinite; }
+      @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    </style>
+  </head>
+  <body class="bg-white text-black font-sans">
+    <div id="app" class="min-h-screen flex flex-col">
+      <!-- Header -->
+      <header class="border-b border-black/10">
+        <div class="max-w-7xl mx-auto px-6 py-8">
+          <div class="flex items-center justify-between gap-6">
+            <div class="flex items-center gap-4">
+              <div class="w-8 h-8 bg-black"></div>
+              <h1 class="text-2xl md:text-3xl font-semibold tracking-tight">WB?SHOP</h1>
+            </div>
+            <div class="flex items-center gap-3">
+              <button @click="showSettings = !showSettings" class="px-3 py-2 border border-black/20 hover:border-black transition focus-ring text-sm">
+                Settings
+              </button>
+              <a href="https://pinterest.com" target="_blank" rel="noopener" class="px-3 py-2 border border-black/20 hover:border-black transition focus-ring text-sm">Pinterest</a>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-12 gap-4 mt-8">
+            <div class="md:col-span-7">
+              <div class="flex gap-3">
+                <input v-model.trim="query" @keyup.enter="search" type="search" placeholder="Search products (e.g. 'leather boots')" class="w-full px-4 py-3 border border-black/20 focus:ring-0 focus:outline-none focus:border-black text-base" />
+                <button @click="search" class="px-5 py-3 bg-black text-white hover:bg-accent hover:text-white transition">Search</button>
+              </div>
+            </div>
+            <div class="md:col-span-5 grid grid-cols-3 gap-3">
+              <select v-model="sortBy" @change="search" class="px-3 py-3 border border-black/20 focus:outline-none">
+                <option value="relevance">Relevance</option>
+                <option value="price_asc">Price ?</option>
+                <option value="price_desc">Price ?</option>
+              </select>
+              <input v-model.number="filters.minPrice" @change="search" type="number" min="0" step="1" placeholder="Min $" class="px-3 py-3 border border-black/20 focus:outline-none" />
+              <input v-model.number="filters.maxPrice" @change="search" type="number" min="0" step="1" placeholder="Max $" class="px-3 py-3 border border-black/20 focus:outline-none" />
+            </div>
+          </div>
+          <div v-if="showSettings" class="border border-black/10 mt-6 p-4 grid md:grid-cols-2 gap-4 bg-black/[0.02]">
+            <div class="space-y-2">
+              <label class="block text-sm tracking-wide">Provider</label>
+              <select v-model="provider" class="w-full px-3 py-2 border border-black/20 focus:outline-none">
+                <option value="sovrn">Sovrn Commerce</option>
+                <option value="demo">Demo Catalog</option>
+              </select>
+            </div>
+            <div class="space-y-2" v-if="provider === 'sovrn'">
+              <label class="block text-sm tracking-wide">Sovrn API Key</label>
+              <input v-model="sovrn.apiKey" type="password" placeholder="Enter Sovrn Commerce API key" class="w-full px-3 py-2 border border-black/20 focus:outline-none" />
+              <p class="text-xs text-black/60">Stored locally in your browser.</p>
+            </div>
+            <div class="space-y-2 md:col-span-2" v-if="provider === 'sovrn'">
+              <label class="block text-sm tracking-wide">Sovrn Search Endpoint</label>
+              <input v-model="sovrn.endpoint" type="url" placeholder="https://product-search.api.sovrn.com/search" class="w-full px-3 py-2 border border-black/20 focus:outline-none" />
+            </div>
+            <div class="md:col-span-2">
+              <button @click="persistSettings" class="px-4 py-2 border border-black/20 hover:border-black transition">Save Settings</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main -->
+      <main class="flex-1">
+        <section class="max-w-7xl mx-auto px-6 py-10">
+          <div class="flex items-center justify-between mb-6">
+            <div class="text-sm tracking-wide">
+              <span class="font-medium">{{ products.length }}</span>
+              <span class="text-black/60">results</span>
+              <span v-if="timingMs !== null" class="text-black/40">? {{ timingMs }} ms</span>
+            </div>
+            <div class="text-xs text-black/50" v-if="provider === 'sovrn'">Provider: Sovrn Commerce</div>
+            <div class="text-xs text-black/50" v-else>Provider: Demo</div>
+          </div>
+
+          <!-- Grid -->
+          <div class="masonry columns-1 sm:columns-2 lg:columns-3">
+            <!-- Loading skeletons -->
+            <template v-if="loading">
+              <div v-for="n in 9" :key="'skeleton-' + n" class="rounded-[var(--card-radius)] border border-black/10 elevate overflow-hidden">
+                <div class="w-full h-56 skeleton"></div>
+                <div class="p-4 space-y-3">
+                  <div class="h-4 skeleton w-3/4"></div>
+                  <div class="h-4 skeleton w-1/2"></div>
+                  <div class="h-8 skeleton w-24"></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- Products -->
+            <article v-for="p in products" :key="p.id" class="rounded-[var(--card-radius)] border border-black/10 elevate overflow-hidden bg-white">
+              <a :href="p.url" target="_blank" rel="nofollow sponsored noopener" @click="trackClick(p)" class="block">
+                <div class="relative w-full h-56 bg-black/5">
+                  <img :src="p.image" :alt="p.title" class="absolute inset-0 w-full h-full img-cover" loading="lazy" />
+                </div>
+              </a>
+              <div class="p-4 space-y-3">
+                <h3 class="text-base font-medium leading-tight">{{ p.title }}</h3>
+                <p class="text-sm text-black/60 line-clamp-2">{{ p.merchant }}<span v-if="p.brand"> ? {{ p.brand }}</span></p>
+                <div class="flex items-center justify-between">
+                  <div class="text-lg font-semibold tracking-tight">${{ formatPrice(p.price) }}</div>
+                  <div class="flex items-center gap-2">
+                    <button @click="share(p)" class="px-3 py-2 border border-black/20 text-xs hover:border-black transition focus-ring">Share</button>
+                    <a :href="p.url" target="_blank" rel="nofollow sponsored noopener" class="px-3 py-2 bg-black text-white text-xs hover:bg-accent transition">Buy</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Empty state -->
+          <div v-if="!loading && products.length === 0" class="text-center py-24 text-black/60">
+            No results. Try a different query or provider.
+          </div>
+
+          <!-- Pager -->
+          <div class="mt-10 flex items-center justify-center gap-3" v-if="!loading && (hasNextPage || page > 1)">
+            <button :disabled="page === 1" @click="prevPage" class="px-4 py-2 border border-black/20 hover:border-black disabled:opacity-40">Prev</button>
+            <div class="text-sm">Page {{ page }}</div>
+            <button :disabled="!hasNextPage" @click="nextPage" class="px-4 py-2 border border-black/20 hover:border-black disabled:opacity-40">Next</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Footer -->
+      <footer class="border-t border-black/10">
+        <div class="max-w-7xl mx-auto px-6 py-10 text-sm text-black/60">
+          ? <span>{{ year }}</span> WB?SHOP ? Outbound links may be affiliate links.
+        </div>
+      </footer>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3.5.12/dist/vue.global.prod.js" integrity="sha384-W7Yw9pKgjxB7BMRiS0pZcR5qZ9+gJ0cP9V1gEw1W83C8m0YvU8G7zI0RjY8Yc0fA" crossorigin="anonymous"></script>
+
+    <script>
+      const { createApp, reactive, onMounted, computed } = Vue;
+
+      // Simple in-memory + session cache
+      const cache = new Map();
+      const sessionCache = {
+        get(key) {
+          try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+        },
+        set(key, data) { try { sessionStorage.setItem(key, JSON.stringify(data)); } catch {} }
+      };
+
+      // Demo dataset fallback
+      async function fetchDemo({ q, page, pageSize, sortBy, minPrice, maxPrice }) {
+        const key = `demo:${q}:${page}:${pageSize}:${sortBy}:${minPrice}:${maxPrice}`;
+        if (cache.has(key)) return cache.get(key);
+        const resp = await fetch('https://fakestoreapi.com/products');
+        const all = await resp.json();
+        // Normalize and filter
+        let items = all.map((it) => ({
+          id: `demo-${it.id}`,
+          title: it.title,
+          price: it.price,
+          image: it.image,
+          brand: null,
+          merchant: 'Demo Merchant',
+          url: `https://fakestoreapi.com/products/${it.id}`,
+        })).filter((p) => {
+          const okQuery = q ? (p.title || '').toLowerCase().includes(q.toLowerCase()) : true;
+          const okMin = Number.isFinite(minPrice) ? p.price >= minPrice : true;
+          const okMax = Number.isFinite(maxPrice) ? p.price <= maxPrice : true;
+          return okQuery && okMin && okMax;
+        });
+        if (sortBy === 'price_asc') items.sort((a,b)=>a.price-b.price);
+        if (sortBy === 'price_desc') items.sort((a,b)=>b.price-a.price);
+        const start = (page-1) * pageSize;
+        const slice = items.slice(start, start + pageSize);
+        const result = { products: slice, total: items.length, hasNextPage: start + pageSize < items.length };
+        cache.set(key, result);
+        return result;
+      }
+
+      // Sovrn adapter (configurable, best-effort)
+      async function fetchSovrn({ q, page, pageSize, sortBy, minPrice, maxPrice, apiKey, endpoint }) {
+        // Endpoint defaults to a plausible Sovrn Commerce product search endpoint; update if needed
+        const base = endpoint || 'https://product-search.api.sovrn.com/search';
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        params.set('page', String(page));
+        params.set('limit', String(pageSize));
+        if (minPrice != null) params.set('min_price', String(minPrice));
+        if (maxPrice != null) params.set('max_price', String(maxPrice));
+        if (sortBy === 'price_asc') params.set('sort', 'price_asc');
+        else if (sortBy === 'price_desc') params.set('sort', 'price_desc');
+        else params.set('sort', 'relevance');
+
+        const url = `${base}?${params.toString()}`;
+        const key = `sovrn:${url}`;
+        const cached = sessionCache.get(key);
+        if (cached) return cached;
+
+        const resp = await fetch(url, {
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': apiKey ? `Bearer ${apiKey}` : '',
+          },
+        });
+        if (!resp.ok) throw new Error('Sovrn request failed');
+        const data = await resp.json();
+
+        // Attempt to normalize a few common shapes; fall back gracefully
+        const rawItems = Array.isArray(data.items) ? data.items
+                        : Array.isArray(data.results) ? data.results
+                        : Array.isArray(data.products) ? data.products
+                        : [];
+        const products = rawItems.map((it, idx) => ({
+          id: it.id || it.productId || it.sku || `sovrn-${page}-${idx}`,
+          title: it.title || it.name || 'Untitled',
+          price: Number(it.price || it.salePrice || it.current_price || 0),
+          image: it.image || it.imageUrl || (it.images && it.images[0]) || '',
+          brand: it.brand || null,
+          merchant: it.merchant || it.retailer || it.seller || 'Merchant',
+          url: it.url || it.productUrl || it.clickUrl || '#',
+        })).filter(p => p.url && p.image);
+
+        const result = {
+          products,
+          total: typeof data.total === 'number' ? data.total : (data.totalResults || products.length),
+          hasNextPage: products.length === pageSize, // heuristic
+        };
+        sessionCache.set(key, result);
+        return result;
+      }
+
+      function createStructuredData(products) {
+        const itemList = {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          itemListElement: products.map((p, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            url: p.url,
+            item: {
+              '@type': 'Product',
+              name: p.title,
+              brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
+              image: [p.image],
+              offers: {
+                '@type': 'Offer',
+                priceCurrency: 'USD',
+                price: String(p.price),
+                url: p.url,
+                availability: 'https://schema.org/InStock'
+              }
+            }
+          }))
+        };
+        return JSON.stringify(itemList);
+      }
+
+      createApp({
+        setup() {
+          const state = reactive({
+            year: new Date().getFullYear(),
+            query: 'notebook',
+            sortBy: 'relevance',
+            filters: { minPrice: null, maxPrice: null },
+            provider: localStorage.getItem('wbshop:provider') || 'demo',
+            sovrn: {
+              apiKey: localStorage.getItem('wbshop:sovrn:apiKey') || '',
+              endpoint: localStorage.getItem('wbshop:sovrn:endpoint') || 'https://product-search.api.sovrn.com/search',
+            },
+            products: [],
+            page: 1,
+            pageSize: 18,
+            hasNextPage: false,
+            loading: false,
+            showSettings: false,
+            timingMs: null,
+          });
+
+          function persistSettings() {
+            localStorage.setItem('wbshop:provider', state.provider);
+            if (state.sovrn.apiKey) localStorage.setItem('wbshop:sovrn:apiKey', state.sovrn.apiKey);
+            if (state.sovrn.endpoint) localStorage.setItem('wbshop:sovrn:endpoint', state.sovrn.endpoint);
+          }
+
+          function formatPrice(n) {
+            try { return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0)); }
+            catch { return Number(n || 0).toFixed(2); }
+          }
+
+          async function runSearch() {
+            state.loading = true;
+            const started = performance.now();
+            try {
+              const common = {
+                q: state.query,
+                page: state.page,
+                pageSize: state.pageSize,
+                sortBy: state.sortBy,
+                minPrice: state.filters.minPrice ?? null,
+                maxPrice: state.filters.maxPrice ?? null,
+              };
+              const result = state.provider === 'sovrn'
+                ? await fetchSovrn({ ...common, apiKey: state.sovrn.apiKey, endpoint: state.sovrn.endpoint })
+                : await fetchDemo(common);
+              state.products = result.products || [];
+              state.hasNextPage = !!result.hasNextPage;
+              // Update structured data
+              const el = document.getElementById('wbshop-structured-data');
+              if (el) el.remove();
+              const script = document.createElement('script');
+              script.type = 'application/ld+json';
+              script.id = 'wbshop-structured-data';
+              script.textContent = createStructuredData(state.products);
+              document.head.appendChild(script);
+            } catch (e) {
+              console.error(e);
+              state.products = [];
+              state.hasNextPage = false;
+            } finally {
+              state.timingMs = Math.round(performance.now() - started);
+              state.loading = false;
+            }
+          }
+
+          function search() {
+            state.page = 1;
+            runSearch();
+          }
+          function nextPage() { if (state.hasNextPage) { state.page += 1; runSearch(); } }
+          function prevPage() { if (state.page > 1) { state.page -= 1; runSearch(); } }
+
+          async function share(p) {
+            const text = `${p.title} ? $${formatPrice(p.price)}`;
+            try {
+              if (navigator.share) {
+                await navigator.share({ title: p.title, text, url: p.url });
+              } else {
+                await navigator.clipboard.writeText(p.url);
+                alert('Link copied to clipboard');
+              }
+            } catch {}
+          }
+          function trackClick(p) {
+            try {
+              // Minimal click tracking hook; replace with analytics if desired
+              console.log('click', { id: p.id, url: p.url });
+            } catch {}
+          }
+
+          onMounted(() => {
+            // Auto-run initial query
+            runSearch();
+          });
+
+          return {
+            ...state,
+            formatPrice,
+            search,
+            nextPage,
+            prevPage,
+            share,
+            trackClick,
+            persistSettings,
+          };
+        }
+      }).mount('#app');
+    </script>
+  </body>
+  </html>
+
